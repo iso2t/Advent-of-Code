@@ -1,4 +1,4 @@
-using Console : println;
+using Console : println, print;
 using Files : File, FileMode, FileError;
 using Strings : decodeUtf8, parse;
 using Collections : Map, MapEntry;
@@ -25,8 +25,7 @@ pub fn main() {
         ranked[pos] = entry;
     }
 
-    if (ranked::size < 3) exit(1, "Need at least three distinct IDs");
-    println(ranked[0].key * ranked[1].key * ranked[2].key);
+    pt1(ranked);
     pt2(ranked);
 }
 
@@ -53,7 +52,14 @@ fn<Map<int, int>> makeMap(Map<int, int> map, string[] idsArray) {
     return map;
 }
 
+fn pt1(MapEntry<int, int>[] ranked) {
+    if (ranked::size < 3) exit(1, "Need at least three distinct IDs");
+    print("Part 1: ");
+    println(ranked[0].key * ranked[1].key * ranked[2].key);
+}
+
 fn pt2(MapEntry<int, int>[] ranked) {
     usize end = ranked::size;
+    print("Part 2: ");
     println(ranked[end - 1].key * ranked[end - 2].key * ranked[end - 3].key);
 }

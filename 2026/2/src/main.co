@@ -1,8 +1,13 @@
-using Console : println;
+using Console : println, print;
 using Files : File, FileMode, FileError;
 using Strings : decodeUtf8;
 
 pub fn main() {
+    pt1();
+    pt2();
+}
+
+fn pt1() {
     string program = readProgram();
 
     string colors = "roygbv";
@@ -13,8 +18,8 @@ pub fn main() {
         while (colors.charAt(distance % 6) != target) distance += 1;
     }
 
+    print("Part 1: ");
     println(distance);
-    pt2();
 }
 
 fn pt2() {
@@ -40,6 +45,8 @@ fn pt2() {
         distance += firstMove + 6 * (count - 1);
         current = next;
     }
+
+    print("Part 2: ");
     println(distance);
 }
 
