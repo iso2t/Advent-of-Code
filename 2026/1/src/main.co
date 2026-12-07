@@ -1,0 +1,53 @@
+using Console : println;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8, parse;
+using Collections : Map, MapEntry;
+
+pub fn main() {
+    string? ids = getIds();
+    if (ids == null) {
+        exit(1, "Could not read input.txt as UTF-8");
+    }
+
+    string[] idsArray = ids.split("\r\n");
+    Map<int, int> map = Map<int, int>::new();
+    map = makeMap(map, idsArray);
+    MapEntry<int, int>[] ranked = [];
+    for (def entry <- map) {
+        usize pos = ranked::size;
+        ranked.append(entry);
+
+        // Shift lower-count entries right to make room for this one.
+        while (pos > 0 && ranked[pos - 1].value < entry.value) {
+            ranked[pos] = ranked[pos - 1];
+            pos -= 1;
+        }
+        ranked[pos] = entry;
+    }
+
+    if (ranked::size < 3) exit(1, "Need at least three distinct IDs");
+    println(ranked[0].key * ranked[1].key * ranked[2].key);
+}
+
+fn<string?> getIds() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) return null;
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) return null;
+
+    return decodeUtf8(bytes);
+}
+
+fn<Map<int, int>> makeMap(Map<int, int> map, string[] idsArray) {
+    for (string text <- idsArray) {
+        int? id = parse<int>(text);
+        if (id == null) exit(1, #"Invalid ID: {text}");
+
+        int count = map.get(id) ?: 0;
+        map.set(id, count + 1);
+    }
+
+    return map;
+}
