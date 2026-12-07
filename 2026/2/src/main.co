@@ -1,0 +1,57 @@
+using Console : println;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8;
+
+pub fn main() {
+    string program = readProgram();
+
+    string colors = "roygbv";
+    usize distance = 0;
+    for (char target <- program.trim().toChars()) {
+        if (!colors.contains(target::str)) exit(1, #"Invalid color: {target}");
+        distance += 1;
+        while (colors.charAt(distance % 6) != target) distance += 1;
+    }
+
+    println(distance);
+    pt2();
+}
+
+fn pt2() {
+    string program = readProgram();
+    string colors = "roygbv";
+    usize[] counts = [0, 0, 0, 0, 0, 0];
+
+    for (char target <- program.trim().toChars()) {
+        usize? index = colors.indexOf(target::str);
+        if (index == null) exit(1, #"Invalid color: {target}");
+        counts[index] += 1;
+    }
+
+    usize current = 0;
+    usize distance = 0;
+    usize[] order = [0, 5, 4, 3, 2, 1]; // r, v, b, g, y, o
+
+    for (usize next <- order) {
+        usize count = counts[next];
+        if (count == 0) continue;
+        usize firstMove = (next + 6 - current) % 6;
+        if (firstMove == 0) firstMove = 6;
+        distance += firstMove + 6 * (count - 1);
+        current = next;
+    }
+    println(distance);
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}
