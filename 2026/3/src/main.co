@@ -1,0 +1,87 @@
+using Console : println, print;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8;
+
+pub fn main() {
+    pt1();
+    pt2();
+}
+
+fn pt1() {
+    string[] rows = readProgram().trim().split("\n");
+    usize width = rows[0].trim().toChars()::size;
+
+    print("Part 1: ");
+    println(countSquares(rows, width));
+}
+
+// This might be the most inefficient way to count squares in part 2
+// But idc
+fn pt2() {
+    string[] rows = readProgram().trim().split("\n");
+    usize width = rows[0].trim().toChars()::size;
+    usize height = rows::size;
+    usize total = 0;
+    usize y = 0;
+
+    for (string row <- rows) {
+        usize x = 0;
+        while (x < width) {
+            if (row.charAt(x) == '#') {
+                usize dx = 1;
+                while (x + dx < width && y + dx < height) {
+                    usize dy = 0;
+                    while (dy <= x && y + dx + dy < height) {
+                        if (rows[y + dy].charAt(x + dx) == '#' &&
+                            rows[y + dx].charAt(x - dy) == '#' &&
+                            rows[y + dx + dy].charAt(x - dy + dx) == '#') {
+                            total += 1;
+                        }
+                        dy += 1;
+                    }
+                    dx += 1;
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+
+    print("Part 2: ");
+    println(total);
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}
+
+fn<usize> countSquares(string[] rows, usize width) {
+    usize total = 0;
+    usize y = 0;
+
+    for (string row <- rows) {
+        usize x = 0;
+        while (x < width) {
+            if (row.charAt(x) == '#') {
+                usize side = 1;
+                while (x + side < width && y + side < rows::size) {
+                    string bottom = rows[y + side];
+                    if (row.charAt(x + side) == '#' && bottom.charAt(x) == '#' && bottom.charAt(x + side) == '#') total += 1;
+                    side += 1;
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    return total;
+}
