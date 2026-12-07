@@ -1,5 +1,48 @@
 using Console : println;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8;
 
 pub fn main() {
-    println("Hello, world!");
+    char[] steps = readProgram().trim().toChars();
+    pt1(steps);
+    pt2(steps);
+}
+
+fn pt1(char[] steps) {
+    int floor = 0;
+    for (char step <- steps) floor += floorChange(step);
+    println(#"Part 1: {floor}");
+}
+
+fn pt2(char[] steps) {
+    int floor = 0;
+    usize position = 0;
+    for (char step <- steps) {
+        position += 1;
+        floor += floorChange(step);
+        if (floor == -1) {
+            println(#"Part 2: {position}");
+            return;
+        }
+    }
+    println("Part 2: Santa never enters the basement");
+}
+
+fn<int> floorChange(char step) {
+    if (step == '(') return 1;
+    if (step == ')') return -1;
+    exit(1, #"Invalid direction: {step}");
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
 }

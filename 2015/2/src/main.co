@@ -1,5 +1,67 @@
 using Console : println;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8, parse;
+
+typedef<struct> Box {
+    pub int length;
+    pub int width;
+    pub int height;
+}
 
 pub fn main() {
-    println("Hello, world!");
+    Box[] boxes = [];
+    for (string present <- readProgram().trim().split("\n")) {
+        string[] dimensions = present.trim().split("x");
+        if (dimensions::size != 3) exit(1, #"Invalid present: {present}");
+        Box box = { readDimension(dimensions[0]), readDimension(dimensions[1]), readDimension(dimensions[2]) };
+        boxes.append(box);
+    }
+    pt1(boxes);
+    pt2(boxes);
+}
+
+fn pt1(Box[] boxes) {
+    int total = 0;
+    for (Box box <- boxes) {
+        int base = box.length * box.width;
+        int front = box.length * box.height;
+        int side = box.width * box.height;
+        int slack = base;
+        if (front < slack) slack = front;
+        if (side < slack) slack = side;
+        total += 2 * (base + front + side) + slack;
+    }
+    println(#"Part 1: {total}");
+}
+
+fn pt2(Box[] boxes) {
+    int total = 0;
+    for (Box box <- boxes) {
+        int longest = box.length;
+        if (box.width > longest) longest = box.width;
+        if (box.height > longest) longest = box.height;
+        int wrap = 2 * (box.length + box.width + box.height - longest);
+        int bow = box.length * box.width * box.height;
+        total += wrap + bow;
+    }
+    println(#"Part 2: {total}");
+}
+
+fn<int> readDimension(string text) {
+    int? value = parse<int>(text);
+    if (value == null || value <= 0) exit(1, #"Invalid dimension: {text}");
+    return value;
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
 }

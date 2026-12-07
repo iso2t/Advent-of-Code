@@ -1,5 +1,64 @@
 using Console : println;
+using Collections : Set;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8;
+
+typedef<struct> Point {
+    pub int x;
+    pub int y;
+}
 
 pub fn main() {
-    println("Hello, world!");
+    char[] directions = readProgram().trim().toChars();
+    pt1(directions);
+    pt2(directions);
+}
+
+fn pt1(char[] directions) {
+    Point house = { 0, 0 };
+    def visited = Set<Point>::new();
+    visited.add(house);
+    for (char step <- directions) {
+        house = move(house, step);
+        visited.add(house);
+    }
+    println(#"Part 1: {visited.size()}");
+    visited::delete;
+}
+
+fn pt2(char[] directions) {
+    Point origin = { 0, 0 };
+    Point[] houses = [origin, origin];
+    usize turn = 0;
+    def visited = Set<Point>::new();
+    visited.add(origin);
+    for (char step <- directions) {
+        houses[turn] = move(houses[turn], step);
+        visited.add(houses[turn]);
+        turn = 1 - turn;
+    }
+    println(#"Part 2: {visited.size()}");
+    visited::delete;
+}
+
+fn<Point> move(Point house, char step) {
+    if (step == '^') house.y += 1;
+    else if (step == 'v') house.y -= 1;
+    else if (step == '>') house.x += 1;
+    else if (step == '<') house.x -= 1;
+    else exit(1, #"Invalid direction: {step}");
+    return house;
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
 }

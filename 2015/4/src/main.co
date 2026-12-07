@@ -1,5 +1,140 @@
 using Console : println;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8, encodeUtf8;
 
 pub fn main() {
-    println("Hello, world!");
+    string key = readProgram().trim();
+    pt1(key);
+    pt2(key);
+}
+
+fn pt1(string key) {
+    // Digest bytes are emitted low byte first within each MD5 word.
+    usize suffix = mine(key, 0x00f0ffff);
+    println(#"Part 1: {suffix}");
+}
+
+fn pt2(string key) {
+    usize suffix = mine(key, 0x00ffffff);
+    println(#"Part 2: {suffix}");
+}
+
+fn<usize> mine(string key, unsigned int<32> mask) {
+    unsigned int<32>[] constants = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391
+    ];
+    unsigned int<32>[] shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    unsigned int<32>[] left = [];
+    unsigned int<32>[] right = [];
+    for (def shift <- shifts) {
+        left.append(2 ** shift);
+        right.append(2 ** (32 - shift));
+    }
+    def prefix = encodeUtf8(key);
+    usize digits = 1;
+    usize candidate = 1;
+    usize nextPower = 10;
+    def words = paddedWords(prefix, digits);
+    while (true) {
+        if (candidate == nextPower) {
+            digits += 1;
+            nextPower *= 10;
+            words = paddedWords(prefix, digits);
+        }
+        usize number = candidate;
+        usize end = prefix::size + digits;
+        while (number > 0) {
+            end -= 1;
+            def place = bytePlace(end);
+            unsigned int<32> digit = (48 + number % 10) -> unsigned int<32>;
+            words[end / 4] = (words[end / 4] & ~(0xff * place)) + digit * place;
+            number /= 10;
+        }
+
+        if ((firstDigestWord(words, constants, left, right) & mask) == 0) return candidate;
+        candidate += 1;
+    }
+}
+
+fn<unsigned int<32>> bytePlace(usize index) = 256 ** ((index % 4) -> unsigned int<32>);
+
+fn<unsigned int<32>[]> paddedWords(unsigned int<8>[] prefix, usize digits) {
+    usize length = prefix::size + digits;
+    usize count = ((length + 9 + 63) / 64) * 16;
+    unsigned int<32>[] words = [];
+    for (def i <- 0..count) words.append(0);
+    for (def i <- 0..prefix::size) {
+        words[i / 4] += (prefix[i] -> unsigned int<32>) * bytePlace(i);
+    }
+    words[length / 4] += 0x80 * bytePlace(length);
+    unsigned int<64> bits = (length -> unsigned int<64>) * 8;
+    words[count - 2] = bits -> unsigned int<32>;
+    words[count - 1] = (bits / 0x100000000) -> unsigned int<32>;
+    return words;
+}
+
+fn<unsigned int<32>> xorBits(unsigned int<32> x, unsigned int<32> y) = (x & ~y) + (~x & y);
+
+fn<unsigned int<32>> firstDigestWord(unsigned int<32>[] words, unsigned int<32>[] constants, unsigned int<32>[] left, unsigned int<32>[] right) {
+    unsigned int<32> h0 = 0x67452301;
+    unsigned int<32> h1 = 0xefcdab89;
+    unsigned int<32> h2 = 0x98badcfe;
+    unsigned int<32> h3 = 0x10325476;
+    usize block = 0;
+    while (block < words::size) {
+        def a = h0;
+        def b = h1;
+        def c = h2;
+        def d = h3;
+        for (usize i <- 0..64) {
+            unsigned int<32> f = 0;
+            usize g = 0;
+            if (i < 16) {
+                f = (b & c) + (~b & d);
+                g = i;
+            } else if (i < 32) {
+                f = (d & b) + (~d & c);
+                g = (5 * i + 1) % 16;
+            } else if (i < 48) {
+                f = xorBits(xorBits(b, c), d);
+                g = (3 * i + 5) % 16;
+            } else {
+                f = xorBits(c, ~(~b & d));
+                g = (7 * i) % 16;
+            }
+            def sum = a + f + constants[i] + words[block + g];
+            def rotation = (i / 16) * 4 + i % 4;
+            a = d;
+            d = c;
+            c = b;
+            // Unsigned multiplication drops the top bits, and division brings them back at the bottom.
+            b += sum * left[rotation] + sum / right[rotation];
+        }
+        h0 += a;
+        h1 += b;
+        h2 += c;
+        h3 += d;
+        block += 16;
+    }
+    return h0;
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
 }
