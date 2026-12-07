@@ -1,0 +1,142 @@
+using Console : println;
+using Collections : Map;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8, parse;
+
+typedef<struct> Point {
+    pub int x;
+    pub int y;
+}
+
+typedef<struct> Equation {
+    pub Map<string, int<64>> terms;
+    pub int<64> x;
+    pub int<64> y;
+}
+
+pub fn main() {
+    def basis = Map<string, Equation>::new();
+    for (string row <- readProgram().trim().split("\n")) {
+        Equation rule = reduce(parseRule(row.trim()), basis);
+        if (rule.terms.isEmpty()) {
+            if (rule.x != 0 || rule.y != 0) exit(1, "Conflicting location rules");
+            rule.terms::delete;
+        } else {
+            // Later equations can eliminate this location using this rule.
+            def entries = rule.terms.getEntries();
+            basis.set(entries[0].key, rule);
+        }
+    }
+    pt1(basis);
+    pt2(basis);
+    for (def entry <- basis) entry.value.terms::delete;
+    basis::delete;
+}
+
+fn pt1(Map<string, Equation> basis) {
+    Point shovel = locate("SHOVEL", basis);
+    println(#"Part 1: {shovel.x},{shovel.y}");
+}
+
+fn pt2(Map<string, Equation> basis) {
+    Point target = locate("X", basis);
+    println(#"Part 2: {target.x},{target.y}");
+}
+
+fn<Equation> parseRule(string row) {
+    string[] words = row.split(" ");
+    Equation rule = { Map<string, int<64>>::new(), 0, 0 };
+    if (words[2] == "between") {
+        // Twice the midpoint equals the sum of the two endpoints.
+        rule.terms.set(words[0], 2);
+        addTerm(rule.terms, words[3], -1);
+        addTerm(rule.terms, words[5], -1);
+    } else {
+        rule.terms.set(words[0], 1);
+        string pair = words[2];
+        if (pair == "at") pair = words[3];
+        else addTerm(rule.terms, words[4], -1);
+        Point offset = coordinates(pair);
+        rule.x = offset.x -> int<64>;
+        rule.y = offset.y -> int<64>;
+    }
+    return rule;
+}
+
+fn addTerm(Map<string, int<64>> terms, string name, int<64> change) {
+    int<64> coefficient = (terms.get(name) ?: 0) + change;
+    if (coefficient == 0) terms.remove(name);
+    else terms.set(name, coefficient);
+}
+
+fn<Equation> reduce(Equation row, Map<string, Equation> basis) {
+    for (def entry <- basis) {
+        int<64>? factor = row.terms.get(entry.key);
+        if (factor == null) continue;
+        Equation pivot = entry.value;
+        int<64> scale = pivot.terms.get(entry.key) ?: 0;
+        // Cross-multiplication eliminates the shared term without rounding.
+        for (def term <- row.terms) row.terms.set(term.key, term.value * scale);
+        for (def term <- pivot.terms) addTerm(row.terms, term.key, -factor * term.value);
+        row.x = scale * row.x - factor * pivot.x;
+        row.y = scale * row.y - factor * pivot.y;
+        // Divide the right-hand sides by the same factor as the coefficients.
+        int<64> divisor = commonFactor(row);
+        if (divisor > 1) {
+            for (def term <- row.terms) row.terms.set(term.key, term.value / divisor);
+            row.x = row.x / divisor;
+            row.y = row.y / divisor;
+        }
+    }
+    return row;
+}
+
+fn<int<64>> gcd(int<64> a, int<64> b) {
+    while (b != 0) {
+        int<64> remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    return if (a < 0) -a else a;
+}
+
+fn<int<64>> commonFactor(Equation row) {
+    int<64> divisor = gcd(row.x, row.y);
+    for (def term <- row.terms) divisor = gcd(divisor, term.value);
+    return divisor;
+}
+
+fn<Point> locate(string name, Map<string, Equation> basis) {
+    // The lowercase variable is fresh because all location names are uppercase.
+    Equation query = { Map<string, int<64>>::new(), 0, 0 };
+    query.terms.set("answer", 1);
+    query.terms.set(name, -1);
+    query = reduce(query, basis);
+    if (query.terms.size() != 1) exit(1, #"Could not locate {name}");
+    int<64> scale = query.terms.get("answer") ?: 0;
+    if (scale == 0 || query.x % scale != 0 || query.y % scale != 0) exit(1, "Expected integer coordinates");
+    Point result = { (query.x / scale) -> int, (query.y / scale) -> int };
+    query.terms::delete;
+    return result;
+}
+
+fn<Point> coordinates(string text) {
+    string[] parts = text.split(",");
+    int? x = parse<int>(parts[0]);
+    int? y = parse<int>(parts[1]);
+    if (x == null || y == null) exit(1, #"Invalid coordinates: {text}");
+    return { x, y };
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}

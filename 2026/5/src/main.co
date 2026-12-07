@@ -1,0 +1,97 @@
+using Console : println, print;
+using Collections : Set;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8, parse;
+
+pub fn main() {
+    string[] buttons = readProgram().trim().removePrefix("[").removeSuffix("]").split("] [");
+    pt1(buttons);
+    pt2(buttons);
+}
+
+fn pt1(string[] buttons) {
+    def reached = Set<int<64>>::new();
+    reached.add(0);
+    int<64>[] frontier = [0];
+    int<64> total = 0;
+
+    for (def depth <- 0..3) {
+        int<64>[] next = [];
+        for (int<64> value <- frontier) {
+            for (string button <- buttons) {
+                int<64> result = press(value, button);
+                if (reached.add(result)) {
+                    total += result;
+                    next.append(result);
+                }
+            }
+        }
+        frontier = next;
+    }
+    reached::delete;
+    print("Part 1: ");
+    println(total);
+}
+
+fn pt2(string[] buttons) {
+    bool[] reached = [];
+    for (def i <- 0..10000) reached.append(false);
+    reached[0] = true;
+
+    int<64>[] pending = [0];
+    usize head = 0;
+    int<64> total = 0;
+    while (head < pending::size) {
+        int<64> value = pending[head];
+        head += 1;
+        for (string button <- buttons) {
+            int<64> result = press(value, button);
+            if (result > 9999 || reached[result]) continue;
+            reached[result] = true;
+            pending.append(result);
+            total += result;
+        }
+    }
+    print("Part 2: ");
+    println(total);
+}
+
+fn<int<64>> press(int<64> value, string button) {
+    if (button == "bksp") return value / 10;
+    if (button == "oct") {
+        int<64> digits = 0;
+        int<64> place = 1;
+        while (value > 0) {
+            digits += (value % 8) * place;
+            value = value / 8;
+            place *= 10;
+        }
+        return digits;
+    }
+    if (button.startsWith("*")) return value * number(button.removePrefix("*"));
+    if (button.startsWith("/")) return value / number(button.removePrefix("/"));
+    if (button.contains("->")) {
+        string[] parts = button.split("->");
+        return number(value::str.replace(parts[0], parts[1]));
+    }
+    return number(#"{value}{button}");
+}
+
+fn<int<64>> number(string text) {
+    int<64>? value = parse<int<64>>(text);
+    if (value == null) exit(1, #"Invalid number: {text}");
+    return value;
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}

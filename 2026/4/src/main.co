@@ -1,0 +1,63 @@
+using Console : println, print;
+using Files : File, FileMode, FileError;
+using Strings : decodeUtf8;
+
+pub fn main() {
+    pt1();
+    pt2();
+}
+
+fn pt1() {
+    string[] rows = readProgram().trim().split("\n");
+    usize total = 0;
+    for (string row <- rows) {
+        total += shortestPeriod(row.trim().toChars());
+    }
+    print("Part 1: ");
+    println(total);
+}
+
+fn pt2() {
+    string barcode = readProgram().replace("\r", "").replace("\n", "");
+    print("Part 2: ");
+    println(shortestPeriod(barcode.toChars()));
+}
+
+fn<usize> shortestPeriod(char[] barcode) {
+    usize period = 1;
+    while (period < barcode::size) {
+        if (matchesPeriod(barcode, period)) return period;
+        period += 1;
+    }
+    return barcode::size;
+}
+
+fn<bool> matchesPeriod(char[] barcode, usize period) {
+    usize slot = 0;
+    while (slot < period) {
+        char color = '?';
+        usize i = slot;
+        while (i < barcode::size) {
+            if (barcode[i] != '?') {
+                if (color != '?' && color != barcode[i]) return false;
+                color = barcode[i];
+            }
+            i += period;
+        }
+        slot += 1;
+    }
+    return true;
+}
+
+fn<string> readProgram() {
+    File file = File::new("input.txt");
+    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) exit(1, "Could not read input.txt");
+
+    string? program = decodeUtf8(bytes);
+    if (program == null) exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}
