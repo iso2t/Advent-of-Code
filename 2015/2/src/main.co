@@ -1,6 +1,8 @@
-using Console : println;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8, parse;
+using std::console : println;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8, parse;
+
+using namespace std;
 
 typedef<struct> Box {
     pub int length;

@@ -1,7 +1,9 @@
-using Console : println;
-using Collections : Set;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8;
+using std::console : println;
+using std::collections : Set;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8;
+
+using namespace std;
 
 typedef<struct> Point {
     pub int x;

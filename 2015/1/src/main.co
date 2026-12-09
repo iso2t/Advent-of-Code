@@ -1,6 +1,8 @@
-using Console : println;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8;
+using std::console : println;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8;
+
+using namespace std;
 
 pub fn main() {
     char[] steps = readProgram().trim().toChars();

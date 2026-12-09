@@ -1,6 +1,6 @@
-using Console : println, print;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8;
+using std::console : println, print;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8;
 
 pub fn main() {
     pt1();
@@ -13,14 +13,14 @@ fn pt1() {
     for (string row <- rows) {
         total += shortestPeriod(row.trim().toChars());
     }
-    print("Part 1: ");
-    println(total);
+    std::print("Part 1: ");
+    std::println(total);
 }
 
 fn pt2() {
     string barcode = readProgram().replace("\r", "").replace("\n", "");
-    print("Part 2: ");
-    println(shortestPeriod(barcode.toChars()));
+    std::print("Part 2: ");
+    std::println(shortestPeriod(barcode.toChars()));
 }
 
 fn<usize> shortestPeriod(char[] barcode) {
@@ -50,14 +50,14 @@ fn<bool> matchesPeriod(char[] barcode, usize period) {
 }
 
 fn<string> readProgram() {
-    File file = File::new("input.txt");
-    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) exit(1, "Could not open input.txt");
 
-    unsigned int<8>[]? bytes, FileError? error = file.read();
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
     file.close();
     if (error != null || bytes == null) exit(1, "Could not read input.txt");
 
-    string? program = decodeUtf8(bytes);
+    string? program = std::decodeUtf8(bytes);
     if (program == null) exit(1, "Could not decode input.txt as UTF-8");
     return program;
 }

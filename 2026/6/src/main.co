@@ -1,11 +1,11 @@
-using Console : println, print;
-using Collections : Map, Set;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8, parse;
+using std::console : println, print;
+using std::collections : Map, Set;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8, parse;
 
 pub fn main() {
 
-    def wires = Map<int, int[]>::new();
+    def wires = std::Map<int, int[]>::new();
     for (string row <- readProgram().trim().split("\n")) {
         string[] ends = row.trim().split("-");
         int light = lightId(ends[0]);
@@ -21,9 +21,9 @@ pub fn main() {
     wires::delete;
 }
 
-fn pt1(Map<int, int[]> wires) {
+fn pt1(std::Map<int, int[]> wires) {
     // Start at the boundary and visit one ring at a time.
-    def seen = Set<int>::new();
+    def seen = std::Set<int>::new();
     int[] ring = [];
     for (def entry <- wires) {
         if (entry.value::size < 4) {
@@ -42,13 +42,13 @@ fn pt1(Map<int, int[]> wires) {
         ring = next;
     }
     if (ring::size != 1) exit(1, "Expected one center light");
-    print("Part 1: ");
-    println(ring[0]);
+    std::print("Part 1: ");
+    std::println(ring[0]);
     seen::delete;
 }
 
-fn<Map<int, int>> distances(Map<int, int[]> wires, int start) {
-    def steps = Map<int, int>::new();
+fn<std::Map<int, int>> distances(std::Map<int, int[]> wires, int start) {
+    def steps = std::Map<int, int>::new();
     steps.set(start, 0);
     int[] queue = [start];
     usize head = 0;
@@ -66,7 +66,7 @@ fn<Map<int, int>> distances(Map<int, int[]> wires, int start) {
     return steps;
 }
 
-fn pt2(Map<int, int[]> wires) {
+fn pt2(std::Map<int, int[]> wires) {
     int[] corners = [];
     for (def entry <- wires) {
         if (entry.value::size == 2) corners.append(entry.key);
@@ -109,7 +109,7 @@ fn pt2(Map<int, int[]> wires) {
                     if (sx * x[i] + dx != anchorX[i] || sy * y[i] + dy != anchorY[i]) matches = false;
                 }
                 if (matches) {
-                    println(#"Part 2: {sx * x[3] + dx},{sy * y[3] + dy}");
+                    std::println(#"Part 2: {sx * x[3] + dx},{sy * y[3] + dy}");
                     return;
                 }
             }
@@ -121,7 +121,7 @@ fn pt2(Map<int, int[]> wires) {
     exit(1, "No orientation matches all three anchors");
 }
 
-fn connect(Map<int, int[]> wires, int light, int other) {
+fn connect(std::Map<int, int[]> wires, int light, int other) {
     int[] neighbors = wires.get(light) ?: [];
     for (int neighbor <- neighbors) {
         if (neighbor == other) return;
@@ -131,20 +131,20 @@ fn connect(Map<int, int[]> wires, int light, int other) {
 }
 
 fn<int> lightId(string text) {
-    int? id = parse<int>(text);
+    int? id = std::parse<int>(text);
     if (id == null) exit(1, #"Invalid light ID: {text}");
     return id;
 }
 
 fn<string> readProgram() {
-    File file = File::new("input.txt");
-    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) exit(1, "Could not open input.txt");
 
-    unsigned int<8>[]? bytes, FileError? error = file.read();
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
     file.close();
     if (error != null || bytes == null) exit(1, "Could not read input.txt");
 
-    string? program = decodeUtf8(bytes);
+    string? program = std::decodeUtf8(bytes);
     if (program == null) exit(1, "Could not decode input.txt as UTF-8");
     return program;
 }

@@ -1,7 +1,7 @@
-using Console : println, print;
-using Collections : Set;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8, parse;
+using std::console : println, print;
+using std::collections : Set;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8, parse;
 
 pub fn main() {
     string[] buttons = readProgram().trim().removePrefix("[").removeSuffix("]").split("] [");
@@ -10,7 +10,7 @@ pub fn main() {
 }
 
 fn pt1(string[] buttons) {
-    def reached = Set<int<64>>::new();
+    def reached = std::Set<int<64>>::new();
     reached.add(0);
     int<64>[] frontier = [0];
     int<64> total = 0;
@@ -29,8 +29,8 @@ fn pt1(string[] buttons) {
         frontier = next;
     }
     reached::delete;
-    print("Part 1: ");
-    println(total);
+    std::print("Part 1: ");
+    std::println(total);
 }
 
 fn pt2(string[] buttons) {
@@ -52,8 +52,8 @@ fn pt2(string[] buttons) {
             total += result;
         }
     }
-    print("Part 2: ");
-    println(total);
+    std::print("Part 2: ");
+    std::println(total);
 }
 
 fn<int<64>> press(int<64> value, string button) {
@@ -78,20 +78,20 @@ fn<int<64>> press(int<64> value, string button) {
 }
 
 fn<int<64>> number(string text) {
-    int<64>? value = parse<int<64>>(text);
+    int<64>? value = std::parse<int<64>>(text);
     if (value == null) exit(1, #"Invalid number: {text}");
     return value;
 }
 
 fn<string> readProgram() {
-    File file = File::new("input.txt");
-    if (file.open(FileMode.Read) != null) exit(1, "Could not open input.txt");
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) exit(1, "Could not open input.txt");
 
-    unsigned int<8>[]? bytes, FileError? error = file.read();
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
     file.close();
     if (error != null || bytes == null) exit(1, "Could not read input.txt");
 
-    string? program = decodeUtf8(bytes);
+    string? program = std::decodeUtf8(bytes);
     if (program == null) exit(1, "Could not decode input.txt as UTF-8");
     return program;
 }

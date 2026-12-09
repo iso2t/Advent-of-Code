@@ -1,7 +1,7 @@
-using Console : println, print;
-using Files : File, FileMode, FileError;
-using Strings : decodeUtf8, parse;
-using Collections : Map, MapEntry;
+using std::console : println, print;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8, parse;
+using std::collections : Map, MapEntry;
 
 pub fn main() {
     string? ids = getIds();
@@ -10,9 +10,9 @@ pub fn main() {
     }
 
     string[] idsArray = ids.split("\r\n");
-    Map<int, int> map = Map<int, int>::new();
+    std::Map<int, int> map = std::Map<int, int>::new();
     map = makeMap(map, idsArray);
-    MapEntry<int, int>[] ranked = [];
+    std::MapEntry<int, int>[] ranked = [];
     for (def entry <- map) {
         usize pos = ranked::size;
         ranked.append(entry);
@@ -30,19 +30,19 @@ pub fn main() {
 }
 
 fn<string?> getIds() {
-    File file = File::new("input.txt");
-    if (file.open(FileMode.Read) != null) return null;
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) return null;
 
-    unsigned int<8>[]? bytes, FileError? error = file.read();
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
     file.close();
     if (error != null || bytes == null) return null;
 
-    return decodeUtf8(bytes);
+    return std::decodeUtf8(bytes);
 }
 
-fn<Map<int, int>> makeMap(Map<int, int> map, string[] idsArray) {
+fn<std::Map<int, int>> makeMap(std::Map<int, int> map, string[] idsArray) {
     for (string text <- idsArray) {
-        int? id = parse<int>(text);
+        int? id = std::parse<int>(text);
         if (id == null) exit(1, #"Invalid ID: {text}");
 
         int count = map.get(id) ?: 0;
@@ -52,14 +52,14 @@ fn<Map<int, int>> makeMap(Map<int, int> map, string[] idsArray) {
     return map;
 }
 
-fn pt1(MapEntry<int, int>[] ranked) {
+fn pt1(std::MapEntry<int, int>[] ranked) {
     if (ranked::size < 3) exit(1, "Need at least three distinct IDs");
-    print("Part 1: ");
-    println(ranked[0].key * ranked[1].key * ranked[2].key);
+    std::print("Part 1: ");
+    std::println(ranked[0].key * ranked[1].key * ranked[2].key);
 }
 
-fn pt2(MapEntry<int, int>[] ranked) {
+fn pt2(std::MapEntry<int, int>[] ranked) {
     usize end = ranked::size;
-    print("Part 2: ");
-    println(ranked[end - 1].key * ranked[end - 2].key * ranked[end - 3].key);
+    std::print("Part 2: ");
+    std::println(ranked[end - 1].key * ranked[end - 2].key * ranked[end - 3].key);
 }
