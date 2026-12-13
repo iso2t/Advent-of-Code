@@ -1,0 +1,255 @@
+using std::console : println;
+using std::collections : Map;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8;
+using std::system : exit;
+
+const int NORTH = 0;
+const int EAST = 1;
+const int SOUTH = 2;
+const int WEST = 3;
+
+typedef<struct> Blueprint {
+    pub char name;
+    pub string[] layout;
+    pub string[] floor;
+}
+
+typedef<struct> Layout {
+    pub int side;
+    pub int[] tiles;
+}
+
+typedef<struct> Edge {
+    pub int to;
+    pub int<64> steps;
+}
+
+typedef<struct> Vertex { pub Edge[] edges; }
+
+typedef<struct> Door {
+    pub int side;
+    pub int<64> offset;
+    pub int vertex;
+}
+
+typedef<struct> RoomGraph {
+    pub int<64> width;
+    pub Vertex[] vertices;
+    pub Door[] doors;
+
+    pub mt connect(int a, int b, int<64> steps) {
+        vertices[a].edges.append({b, steps});
+        vertices[b].edges.append({a, steps});
+    }
+
+    pub mt<int> addDoor(Door door) {
+        door.vertex = vertices::size -> int;
+        vertices.append({[]});
+        doors.append(door);
+        return door.vertex;
+    }
+
+    pub mt<int<64>[]> distances(int[] starts) {
+        int<64>[] distance = [];
+        for (def i <- 0..vertices::size) distance.append(-1);
+        int[] queue = starts;
+        for (int start <- starts) distance[start] = 0;
+        usize head = 0;
+        // Revisit a vertex whenever a shorter weighted path reaches it.
+        while (head < queue::size) {
+            int cell = queue[head];
+            head += 1;
+            for (Edge edge <- vertices[cell].edges) {
+                int<64> steps = distance[cell] + edge.steps;
+                if (distance[edge.to] >= 0 && distance[edge.to] <= steps) continue;
+                distance[edge.to] = steps;
+                queue.append(edge.to);
+            }
+        }
+        return distance;
+    }
+}
+
+pub fn main() {
+    pt1();
+}
+
+fn pt1() {
+    Blueprint[] rooms = readRooms();
+    def ids = std::Map<char, int>::new();
+    for (def i <- 0..rooms::size) {
+        char name = rooms[i].name;
+        if (ids.containsKey(name)) std::exit(1, #"Duplicate room {name}");
+        ids.set(name, i -> int);
+    }
+    int? start = ids.get('T');
+    if (start == null) std::exit(1, "Missing room T");
+
+    Layout[] layouts = [];
+    RoomGraph[] level = [];
+    for (Blueprint room <- rooms) {
+        Layout layout = {room.layout::size -> int, []};
+        for (string row <- room.layout) {
+            for (char name <- row.toChars()) {
+                int? id = ids.get(name);
+                if (id == null) std::exit(1, #"Unknown room {name}");
+                layout.tiles.append(id);
+            }
+        }
+        layouts.append(layout);
+        level.append(summarize(mundane(room.floor)));
+    }
+    ids::delete;
+
+    // Expand the rooms in T's initial layout eight times, then assemble T itself.
+    for (def depth <- 0..8) {
+        RoomGraph[] next = [];
+        for (Layout layout <- layouts) next.append(summarize(assemble(layout, level)));
+        level = next;
+    }
+    RoomGraph workshop = assemble(layouts[start], level);
+    int[] entrances = [];
+    for (Door door <- workshop.doors) {
+        if (door.side == WEST) entrances.append(door.vertex);
+    }
+    int<64>[] distance = workshop.distances(entrances);
+    int<64> best = -1;
+    for (Door door <- workshop.doors) {
+        if (door.side != EAST) continue;
+        int<64> steps = distance[door.vertex];
+        if (steps >= 0 && (best < 0 || steps < best)) best = steps;
+    }
+    if (best < 0) std::exit(1, "No path to the receiving department");
+    std::println(#"Part 1: {best}");
+}
+
+fn<RoomGraph> mundane(string[] floor) {
+    int side = floor::size -> int;
+    RoomGraph graph = {side -> int<64>, [], []};
+    for (def y <- 0..side) {
+        for (def x <- 0..side) {
+            int cell = y * side + x;
+            graph.vertices.append({[]});
+            char tile = floor[y].charAt(x -> usize);
+            if (tile == '#') continue;
+            if (tile != '.') std::exit(1, #"Invalid floor tile {tile}");
+            if (x > 0 && floor[y].charAt((x - 1) -> usize) == '.') graph.connect(cell, cell - 1, 1);
+            if (y > 0 && floor[y - 1].charAt(x -> usize) == '.') graph.connect(cell, cell - side, 1);
+            if (y == 0) graph.doors.append({NORTH, x -> int<64>, cell});
+            if (x == side - 1) graph.doors.append({EAST, y -> int<64>, cell});
+            if (y == side - 1) graph.doors.append({SOUTH, x -> int<64>, cell});
+            if (x == 0) graph.doors.append({WEST, y -> int<64>, cell});
+        }
+    }
+    return graph;
+}
+
+fn<RoomGraph> summarize(RoomGraph graph) {
+    // A path through a room needs two doors. Preserve the shortest distance
+    // for each reachable pair and drop doors that only lead to dead ends.
+    RoomGraph summary = {graph.width, [], []};
+    int[] index = [];
+    for (def i <- 0..graph.doors::size) index.append(-1);
+    for (def i <- 0..graph.doors::size) {
+        Door from = graph.doors[i];
+        int<64>[] distance = graph.distances([from.vertex]);
+        for (def j <- (i + 1)..graph.doors::size) {
+            Door to = graph.doors[j];
+            int<64> steps = distance[to.vertex];
+            if (steps < 0) continue;
+            if (index[i] < 0) index[i] = summary.addDoor(from);
+            if (index[j] < 0) index[j] = summary.addDoor(to);
+            summary.connect(index[i], index[j], steps);
+        }
+    }
+    return summary;
+}
+
+fn<RoomGraph> assemble(Layout layout, RoomGraph[] parts) {
+    int side = layout.side;
+    int first = layout.tiles[0];
+    int<64> width = parts[first].width;
+    RoomGraph graph = {width * (side -> int<64>), [], []};
+    int[] bases = [];
+    for (def cell <- 0..(layout.tiles::size -> int)) {
+        int kind = layout.tiles[cell];
+        RoomGraph part = parts[kind];
+        if (part.width != width) std::exit(1, "Room widths differ within a layout");
+        int base = graph.vertices::size -> int;
+        bases.append(base);
+        for (Vertex vertex <- part.vertices) {
+            Vertex copy = {[]};
+            for (Edge edge <- vertex.edges) copy.edges.append({base + edge.to, edge.steps});
+            graph.vertices.append(copy);
+        }
+
+        int x = cell % side;
+        int y = cell / side;
+        bool[4] outside = [y == 0, x == side - 1, y == side - 1, x == 0];
+        for (Door door <- part.doors) {
+            int node = base + door.vertex;
+            if (outside[door.side]) {
+                int along = if (door.side == NORTH || door.side == SOUTH) x else y;
+                graph.doors.append({door.side, (along -> int<64>) * width + door.offset, node});
+            } else if (door.side == NORTH || door.side == WEST) {
+                // The north and west neighbors have already been placed.
+                int neighbor = if (door.side == NORTH) cell - side else cell - 1;
+                int neighborKind = layout.tiles[neighbor];
+                for (Door other <- parts[neighborKind].doors) {
+                    if (other.side == (door.side + 2) % 4 && other.offset == door.offset) {
+                        graph.connect(node, bases[neighbor] + other.vertex, 1);
+                    }
+                }
+            }
+        }
+    }
+    return graph;
+}
+
+fn<Blueprint[]> readRooms() {
+    string[] lines = [];
+    for (string line <- readProgram().split("\n")) {
+        string row = line.trim();
+        if (!row.isEmpty()) lines.append(row);
+    }
+    Blueprint[] rooms = [];
+    usize i = 0;
+    while (i < lines::size) {
+        string header = lines[i];
+        i += 1;
+        if (!header.startsWith("Room \"") || !header.endsWith("\":")) std::exit(1, #"Invalid room header: {header}");
+        string name = header.removePrefix("Room \"").removeSuffix("\":");
+        if (name::size != 1) std::exit(1, #"Invalid room name: {name}");
+        string[] layout = readSquare(lines, i);
+        string[] floor = readSquare(lines, i);
+        rooms.append({name.charAt(0), layout, floor});
+    }
+    return rooms;
+}
+
+fn<string[]> readSquare(string[] lines, usize& i) {
+    if (i >= lines::size) std::exit(1, "Missing room diagram");
+    usize side = lines[i]::size;
+    if (lines::size - i < side) std::exit(1, "Incomplete room diagram");
+    string[] rows = [];
+    for (def y <- 0..side) {
+        if (lines[i]::size != side) std::exit(1, "Expected a square room diagram");
+        rows.append(lines[i]);
+        i += 1;
+    }
+    return rows;
+}
+
+fn<string> readProgram() {
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) std::exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) std::exit(1, "Could not read input.txt");
+
+    string? program = std::decodeUtf8(bytes);
+    if (program == null) std::exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}

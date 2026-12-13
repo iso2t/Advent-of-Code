@@ -1,0 +1,129 @@
+using std::console : println;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8, parse;
+using std::system : exit;
+
+const int<128> ITEM = 2026;
+
+typedef<enum> Condition { pub Always, pub Less, pub Greater; }
+
+typedef<struct> Instruction {
+    pub bool reflect;
+    pub int<128> operand;
+    pub Condition condition;
+    pub int<128> limit;
+}
+
+typedef<struct> Interval {
+    pub int<128> first;
+    pub int<128> last;
+}
+
+pub fn main() {
+    pt1();
+    pt2();
+}
+
+fn pt1() {
+    int<128> acc = ITEM;
+    for (Instruction op <- readInstructions()) {
+        if (op.condition == Condition.Less && acc >= op.limit) continue;
+        if (op.condition == Condition.Greater && acc <= op.limit) continue;
+        acc = if (op.reflect) op.operand - acc else acc + op.operand;
+    }
+    std::println(#"Part 1: {acc}");
+}
+
+fn<Instruction[]> readInstructions() {
+    Instruction[] program = [];
+    for (string line <- readProgram().split("\n")) {
+        string[] words = [];
+        for (string word <- line.trim().replace("\t", " ").split(" ")) {
+            if (!word.isEmpty()) words.append(word);
+        }
+        if (words::size == 0) continue;
+        if ((words::size != 5 && words::size != 9) || words[0] != "acc" || words[1] != "=") {
+            std::exit(1, #"Invalid instruction: {line}");
+        }
+        Instruction op = {false, 0, Condition.Always, 0};
+        if (words[2] == "acc" && words[3] == "+") op.operand = number(words[4]);
+        else if (words[3] == "-" && words[4] == "acc") {
+            op.reflect = true;
+            op.operand = number(words[2]);
+        } else std::exit(1, #"Invalid instruction: {line}");
+        if (words::size == 9) {
+            if (words[5] != "if" || words[6] != "acc") std::exit(1, #"Invalid condition: {line}");
+            if (words[7] == "<") op.condition = Condition.Less;
+            else if (words[7] == ">") op.condition = Condition.Greater;
+            else std::exit(1, #"Invalid comparison: {words[7]}");
+            op.limit = number(words[8]);
+        }
+        program.append(op);
+    }
+    return program;
+}
+
+fn<int<128>> number(string text) {
+    int<64>? value = std::parse<int<64>>(text);
+    if (value == null) std::exit(1, #"Invalid integer: {text}");
+    return value -> int<128>;
+}
+
+fn pt2() {
+    Instruction[] program = readInstructions();
+    Interval[] locations = [{ITEM, ITEM}];
+    usize i = program::size;
+    while (i > 0 && locations::size > 0) {
+        i -= 1;
+        locations = predecessors(program[i], locations);
+    }
+
+    int<128> count = 0;
+    for (Interval span <- locations) count += span.last - span.first + 1;
+    std::println(#"Part 2: {count}");
+}
+
+fn<Interval[]> predecessors(Instruction op, Interval[] outputs) {
+    Interval[] inputs = [];
+    int branches = if (op.condition == Condition.Always) 1 else 2;
+    // Inputs below cut form the first branch. For x > limit, equality stays there too.
+    int<128> cut = if (op.condition == Condition.Greater) op.limit + 1 else op.limit;
+    for (def branch <- 0..branches) {
+        bool lower = branch == 0;
+        bool taken = if (op.condition == Condition.Greater) !lower else lower;
+        for (def i <- 0..outputs::size) {
+            // Reflection reverses order. Walk the outputs backwards to keep inputs sorted.
+            usize index = if (taken && op.reflect) outputs::size - 1 - i else i;
+            Interval span = outputs[index];
+            if (taken) {
+                if (op.reflect) span = {op.operand - span.last, op.operand - span.first};
+                else {
+                    span.first -= op.operand;
+                    span.last -= op.operand;
+                }
+            }
+            if (branches == 2) {
+                if (lower && span.last >= cut) span.last = cut - 1;
+                if (!lower && span.first < cut) span.first = cut;
+            }
+            if (span.first > span.last) continue;
+            usize end = inputs::size;
+            if (end > 0 && inputs[end - 1].last + 1 == span.first) inputs[end - 1].last = span.last;
+            else inputs.append(span);
+        }
+    }
+    return inputs;
+}
+
+fn<string> readProgram() {
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) std::exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) std::exit(1, "Could not read input.txt");
+
+    string? program = std::decodeUtf8(bytes);
+    if (program == null) std::exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}

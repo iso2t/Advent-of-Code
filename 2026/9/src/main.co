@@ -1,0 +1,197 @@
+using std::console : println;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8;
+using std::system : exit;
+
+const string TRACES = "|-F7LJ";
+
+typedef<struct> Board {
+    pub int stride;
+    pub int[4] offsets;
+    pub int[4] connects;
+    // One bit per possible shape in TRACES, or zero for an obstruction.
+    pub int[] choices;
+    pub usize traceCount;
+}
+
+pub fn main() {
+    pt1();
+    pt2();
+}
+
+fn pt1() {
+    Board? board = matchNeighbors(readBoard());
+    if (board == null) std::exit(1, "Incompatible traces");
+    std::println(#"Part 1: {printTime(board)}");
+}
+
+fn pt2() {
+    Board? board = repairCircuit(readBoard());
+    if (board == null) std::exit(1, "No single circuit covers the mainboard");
+    std::println(#"Part 2: {printTime(board)}");
+}
+
+fn<int> traceMask(string symbols) {
+    int mask = 0;
+    for (char tile <- symbols.toChars()) {
+        usize? shape = TRACES.indexOf(tile::str);
+        if (shape == null) std::exit(1, #"Invalid trace: {tile}");
+        mask |= 1 << shape;
+    }
+    return mask;
+}
+
+fn<Board> readBoard() {
+    string[] rows = readProgram().trim().split("\n");
+    usize width = rows[0].trim()::size;
+    if (width == 0) std::exit(1, "Empty mainboard");
+    int stride = (width -> int) + 2;
+    // A border of obstructions lets every trace use the same N, E, S, W offsets.
+    Board board = {stride, [-stride, 1, stride, -1],
+        [traceMask("|LJ"), traceMask("-FL"), traceMask("|F7"), traceMask("-7J")], [], 0};
+    int anyShape = traceMask(TRACES);
+    for (def x <- 0..stride) board.choices.append(0);
+    for (string row <- rows) {
+        char[] tiles = row.trim().toChars();
+        if (tiles::size != width) std::exit(1, "Expected a rectangular mainboard");
+        board.choices.append(0);
+        for (char tile <- tiles) {
+            int options = 0;
+            if (tile != '#') {
+                options = if (tile == '.') anyShape else traceMask(tile::str);
+                board.traceCount += 1;
+            }
+            board.choices.append(options);
+        }
+        board.choices.append(0);
+    }
+    for (def x <- 0..stride) board.choices.append(0);
+    return board;
+}
+
+fn<bool> isFixed(int options) = options != 0 && (options & (options - 1)) == 0;
+
+fn<Board?> matchNeighbors(Board board) {
+    int size = board.choices::size -> int;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (def cell <- 0..size) {
+            int options = board.choices[cell];
+            if (options == 0) continue;
+            for (def side <- 0..4) {
+                int neighbor = board.choices[cell + board.offsets[side]];
+                int facing = neighbor & board.connects[(side + 2) % 4];
+                // A shared edge is absent if no neighbor shape uses it, or
+                // required if every remaining neighbor shape uses it.
+                if (facing == 0) options &= ~board.connects[side];
+                else if (facing == neighbor) options &= board.connects[side];
+            }
+            if (options == 0) return null;
+            if (options != board.choices[cell]) {
+                board.choices[cell] = options;
+                changed = true;
+            }
+        }
+    }
+    return board;
+}
+
+fn<Board?> preventShortLoops(Board board, bool& changed) {
+    int size = board.choices::size -> int;
+    bool[] seen = [];
+    for (def cell <- 0..size) seen.append(false);
+    for (def start <- 0..size) {
+        if (seen[start] || board.choices[start] == 0) continue;
+        int[] path = [start];
+        seen[start] = true;
+        int firstEnd = -1;
+        int otherEnd = -1;
+        usize head = 0;
+        while (head < path::size) {
+            int cell = path[head];
+            head += 1;
+            int options = board.choices[cell];
+            if (!isFixed(options)) {
+                if (firstEnd < 0) firstEnd = cell;
+                else otherEnd = cell;
+            }
+            for (def side <- 0..4) {
+                if ((options & board.connects[side]) != options) continue;
+                int next = cell + board.offsets[side];
+                if (seen[next]) continue;
+                seen[next] = true;
+                path.append(next);
+            }
+        }
+
+        if (path::size == board.traceCount) continue;
+        if (firstEnd < 0) return null; // Already a closed loop with tiles outside it.
+        if (path::size <= 2) continue; // A two-tile path already uses its shared edge.
+        for (def side <- 0..4) {
+            if (firstEnd + board.offsets[side] != otherEnd) continue;
+            if ((board.choices[firstEnd] & board.connects[side]) == 0) continue;
+            // Joining the two ends here would seal off the rest of the board.
+            board.choices[firstEnd] &= ~board.connects[side];
+            board.choices[otherEnd] &= ~board.connects[(side + 2) % 4];
+            changed = true;
+        }
+    }
+    return board;
+}
+
+fn<Board?> repairCircuit(Board board) {
+    if (board.traceCount == 0) return null;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        Board? matched = matchNeighbors(board);
+        if (matched == null) return null;
+        Board? joined = preventShortLoops(matched, changed);
+        if (joined == null) return null;
+        board = joined;
+    }
+
+    // If deductions stall, try each shape on one tile in a separate board.
+    for (def cell <- 0..board.choices::size) {
+        int options = board.choices[cell];
+        if (options == 0 || isFixed(options)) continue;
+        for (def shape <- 0..6) {
+            int bit = 1 << shape;
+            if ((options & bit) == 0) continue;
+            Board trial = board;
+            trial.choices[cell] = bit;
+            Board? solved = repairCircuit(trial);
+            if (solved != null) return solved;
+        }
+        return null;
+    }
+    return board;
+}
+
+fn<int<64>> printTime(Board board) {
+    int<64>[6] baseTime = [2, 3, 5, 7, 11, 13];
+    int<64> total = 0;
+    int size = board.choices::size -> int;
+    for (def cell <- 0..size) {
+        int options = board.choices[cell];
+        if (!isFixed(options)) continue;
+        int<64> x = (cell % board.stride - 1) -> int<64>;
+        int<64> y = (cell / board.stride - 1) -> int<64>;
+        total += baseTime[options.trailingZeros()] * (1 + y + 1000 * x);
+    }
+    return total;
+}
+
+fn<string> readProgram() {
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) std::exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) std::exit(1, "Could not read input.txt");
+
+    string? program = std::decodeUtf8(bytes);
+    if (program == null) std::exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}

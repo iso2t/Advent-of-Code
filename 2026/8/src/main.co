@@ -1,0 +1,95 @@
+using std::console : print, println;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8, parse;
+using std::system : exit;
+
+pub fn main() {
+    string[] rows = readProgram().trim().split("\n");
+    if (rows::size != 3) std::exit(1, "Expected a seed, password start, and password length");
+
+    string seed = fieldValue(rows[0], "Seed:");
+    int? start = std::parse<int>(fieldValue(rows[1], "Password start:"));
+    int? length = std::parse<int>(fieldValue(rows[2], "Password length:"));
+    if (start == null || start < 1) std::exit(1, "Invalid password start");
+    if (length == null || length < 0) std::exit(1, "Invalid password length");
+
+    pt1(seed, start, length);
+    pt2(seed, start, length);
+}
+
+fn pt1(string seed, int start, int length) {
+    char[] letters = seed.toChars();
+    usize begin = (start - 1) -> usize;
+    usize end = begin + (length -> usize);
+    usize step = 1;
+    while (letters::size < end) {
+        usize first = step - 1;
+        usize source = first + step;
+        if (source > letters::size) std::exit(1, "Seed is too short for this step");
+
+        // Copy the range [first, first + step) from right to left.
+        while (source > first) {
+            source -= 1;
+            letters.append(letters[source]);
+        }
+        step += 1;
+    }
+
+    std::print("Part 1: ");
+    for (def i <- begin..end) std::print(letters[i]);
+    std::println();
+}
+
+fn pt2(string seed, int start, int length) {
+    int<64> begin = (start -> int<64>) + 100000000000000;
+    int<64> seedLength = seed::size -> int<64>;
+    if (length > 0 && seedLength < 2) std::exit(1, "Seed is too short for this step");
+
+    std::print("Part 2: ");
+    for (def i <- 0..length) {
+        int<64> position = begin + (i -> int<64>);
+        while (position > seedLength) {
+            int<64> afterSeed = position - seedLength;
+            int<64> step = stepContaining(afterSeed);
+            // Step n's last letter comes from position n. Each place to its
+            // left in the reversed block adds one to the source position.
+            position = step + (copiedLetters(step) - afterSeed);
+        }
+        std::print(seed.charAt((position - 1) -> usize));
+    }
+    std::println();
+}
+
+// Step n ends after 1 + 2 + ... + n letters have been appended.
+fn<int<64>> copiedLetters(int<64> step) = step * (step + 1) / 2;
+
+fn<int<64>> stepContaining(int<64> afterSeed) {
+    int<64> low = 1;
+    int<64> high = 1;
+    while (copiedLetters(high) < afterSeed) high *= 2;
+    while (low < high) {
+        int<64> mid = (low + high) / 2;
+        if (copiedLetters(mid) < afterSeed) low = mid + 1;
+        else high = mid;
+    }
+    return low;
+}
+
+fn<string> fieldValue(string row, string label) {
+    row = row.trim();
+    if (!row.startsWith(label)) std::exit(1, #"Expected {label}");
+    return row.removePrefix(label).trim();
+}
+
+fn<string> readProgram() {
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) std::exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) std::exit(1, "Could not read input.txt");
+
+    string? program = std::decodeUtf8(bytes);
+    if (program == null) std::exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}

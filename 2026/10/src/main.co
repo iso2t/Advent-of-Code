@@ -1,0 +1,264 @@
+using std::console : println;
+using std::collections : Stack;
+using std::files : File, FileMode, FileError;
+using std::strings : decodeUtf8;
+using std::system : exit;
+
+const int WALL = -2;
+const int UNVISITED = -1;
+const int OCCUPIED = 0;
+
+typedef<struct> Region {
+    pub int[] grid;
+    pub int[4] offsets;
+    pub int[] robots;
+    pub int[] shelters;
+}
+
+pub fn main() {
+    pt1();
+    pt2();
+}
+
+fn pt1() {
+    int<64> product = 1;
+    for (Region region <- readRegions()) product *= minimumMoves(region);
+    std::println(#"Part 1: {product}");
+}
+
+fn<Region[]> readRegions() {
+    string input = readProgram().trim();
+    if (input.isEmpty()) std::exit(1, "Expected at least one region");
+    Region[] regions = [];
+    string[] rows = [];
+    for (string line <- input.split("\n")) {
+        string row = line.trim();
+        if (!row.isEmpty()) rows.append(row);
+        else if (rows::size > 0) {
+            regions.append(parseRegion(rows));
+            rows = [];
+        }
+    }
+    regions.append(parseRegion(rows));
+    return regions;
+}
+
+fn<Region> parseRegion(string[] rows) {
+    usize width = rows[0]::size;
+    int stride = (width -> int) + 2;
+    int[4] offsets = [-stride, 1, stride, -1];
+    int[] grid = [];
+    int[] robots = [];
+    int[] shelters = [];
+    // A border of crystals makes the same four offsets valid at every path tile.
+    for (def x <- 0..stride) grid.append(WALL);
+    for (string row <- rows) {
+        if (row::size != width) std::exit(1, "Expected a rectangular region");
+        grid.append(WALL);
+        for (char tile <- row.toChars()) {
+            int cell = grid::size -> int;
+            if (tile == '@') robots.append(cell);
+            else if (tile == 'S') shelters.append(cell);
+            else if (tile != '#' && tile != '.') std::exit(1, #"Invalid map tile: {tile}");
+            grid.append(if (tile == '#') WALL else UNVISITED);
+        }
+        grid.append(WALL);
+    }
+    for (def x <- 0..stride) grid.append(WALL);
+    return {grid, offsets, robots, shelters};
+}
+
+fn<int<64>> minimumMoves(Region region) {
+    int[][] distances = [];
+    for (int robot <- region.robots) {
+        int[] steps = walkingDistances(region.grid, region.offsets, [robot]);
+        int[] costs = [];
+        for (int shelter <- region.shelters) costs.append(steps[shelter]);
+        distances.append(costs);
+    }
+    // Robots can trade destinations. Along a route from a surplus robot to an
+    // empty shelter, some occupied tile always has an empty next tile to move into.
+    return assignShelters(distances, region.shelters::size -> int);
+}
+
+fn<int[]> walkingDistances(int[] steps, int[4] offsets, int[] starts) {
+    int[] queue = starts;
+    usize head = 0;
+    for (int start <- starts) steps[start] = 0;
+    while (head < queue::size) {
+        int cell = queue[head];
+        head += 1;
+        for (int offset <- offsets) {
+            int next = cell + offset;
+            if (steps[next] != UNVISITED) continue;
+            steps[next] = steps[cell] + 1;
+            queue.append(next);
+        }
+    }
+    return steps;
+}
+
+fn<int<64>> assignShelters(int[][] distances, int shelterCount) {
+    int[] owner = [];
+    for (def s <- 0..shelterCount) owner.append(-1);
+    int<64> total = 0;
+    for (def robot <- 0..(distances::size -> int)) {
+        int<64>[] extra = [];
+        int[] previous = [];
+        int[] queue = [];
+        for (def s <- 0..shelterCount) {
+            int distance = distances[robot][s];
+            extra.append(if (distance < 0) int<64>::max else distance -> int<64>);
+            previous.append(-1);
+            if (distance >= 0) queue.append(s);
+        }
+
+        // To take an assigned shelter, reroute its owner and pay the difference
+        // between that robot's new and old distances.
+        usize head = 0;
+        while (head < queue::size) {
+            int shelter = queue[head];
+            head += 1;
+            if (owner[shelter] < 0) continue;
+            int[] routes = distances[owner[shelter]];
+            int<64> base = extra[shelter] - (routes[shelter] -> int<64>);
+            for (def next <- 0..shelterCount) {
+                if (routes[next] < 0) continue;
+                int<64> cost = base + (routes[next] -> int<64>);
+                if (cost >= extra[next]) continue;
+                extra[next] = cost;
+                previous[next] = shelter;
+                queue.append(next);
+            }
+        }
+
+        int free = -1;
+        for (def s <- 0..shelterCount) {
+            if (owner[s] >= 0 || extra[s] == int<64>::max) continue;
+            if (free < 0 || extra[s] < extra[free]) free = s;
+        }
+        if (free < 0) std::exit(1, "Cannot reach a distinct shelter for every robot");
+        total += extra[free];
+        while (previous[free] >= 0) {
+            int prior = previous[free];
+            owner[free] = owner[prior];
+            free = prior;
+        }
+        owner[free] = robot;
+    }
+    return total;
+}
+
+fn pt2() {
+    int<64> product = 1;
+    for (Region region <- readRegions()) product *= minimumBroadcasts(region);
+    std::println(#"Part 2: {product}");
+}
+
+typedef<struct> BroadcastState {
+    pub int[] robots;
+    pub int moves;
+}
+
+// Hash complete configurations and compare their positions to resolve collisions.
+typedef<class> PositionSet {
+    def<int[]> slots = [];
+    def<int[][]> positions = [];
+
+    mt<usize> locate(int[] robots) {
+        usize hash = 0;
+        for (int cell <- robots) hash = (hash ^ (cell -> usize)) * 16777619;
+        usize slot = hash % slots::size;
+        while (slots[slot] >= 0) {
+            int index = slots[slot];
+            if (positions[index] == robots) break;
+            slot = (slot + 1) % slots::size;
+        }
+        return slot;
+    }
+
+    pub mt<bool> add(int[] robots) {
+        if (2 * positions::size >= slots::size) {
+            usize capacity = 2 * slots::size + 1;
+            slots.clear();
+            slots.reserve(capacity);
+            for (def i <- 0..capacity) slots.append(-1);
+            for (def i <- 0..positions::size) {
+                usize slot = locate(positions[i]);
+                slots[slot] = i -> int;
+            }
+        }
+        usize slot = locate(robots);
+        if (slots[slot] >= 0) return false;
+        slots[slot] = positions::size -> int;
+        positions.append(robots);
+        return true;
+    }
+}
+
+fn<int<64>> minimumBroadcasts(Region region) {
+    int[] distances = walkingDistances(region.grid, region.offsets, region.shelters);
+    int estimate = 0;
+    for (int start <- region.robots) {
+        if (distances[start] == UNVISITED) std::exit(1, "A robot cannot reach a shelter");
+        if (distances[start] > estimate) estimate = distances[start];
+    }
+    if (estimate == 0) return 0;
+
+    // A* buckets are ordered by moves so far plus the longest remaining walk.
+    // One broadcast can reduce that walk by at most one, so priorities never decrease.
+    std::Stack<BroadcastState>[] pending = [];
+    for (def i <- 0..=estimate) pending.append(std::Stack<BroadcastState>::new());
+    pending[estimate].push({region.robots, 0});
+    def seen = PositionSet::new();
+    int[] occupied = region.grid;
+    int answer = -1;
+    while (estimate < (pending::size -> int)) {
+        if (pending[estimate].isEmpty()) {
+            estimate += 1;
+            continue;
+        }
+        BroadcastState current = pending[estimate].pop();
+        if (current.moves == estimate) {
+            answer = current.moves;
+            break;
+        }
+        if (!seen.add(current.robots)) continue;
+        for (int cell <- current.robots) occupied[cell] = OCCUPIED;
+        for (int offset <- region.offsets) {
+            int[] next = [];
+            int remaining = 0;
+            for (int cell <- current.robots) {
+                int ahead = cell + offset;
+                // Adjacent robots advance together if the front robot can move.
+                while (occupied[ahead] == OCCUPIED) ahead += offset;
+                if (occupied[ahead] != WALL) cell += offset;
+                next.append(cell);
+                if (distances[cell] > remaining) remaining = distances[cell];
+            }
+            if (next == current.robots) continue;
+            int moves = current.moves + 1;
+            int priority = moves + remaining;
+            while ((pending::size -> int) <= priority) pending.append(std::Stack<BroadcastState>::new());
+            pending[priority].push({next, moves});
+        }
+        for (int cell <- current.robots) occupied[cell] = UNVISITED;
+    }
+    for (def bucket <- pending) bucket::delete;
+    seen::delete;
+    if (answer < 0) std::exit(1, "No broadcast sequence shelters every robot");
+    return answer -> int<64>;
+}
+
+fn<string> readProgram() {
+    std::File file = std::File::new("input.txt");
+    if (file.open(std::FileMode.Read) != null) std::exit(1, "Could not open input.txt");
+
+    unsigned int<8>[]? bytes, std::FileError? error = file.read();
+    file.close();
+    if (error != null || bytes == null) std::exit(1, "Could not read input.txt");
+
+    string? program = std::decodeUtf8(bytes);
+    if (program == null) std::exit(1, "Could not decode input.txt as UTF-8");
+    return program;
+}
